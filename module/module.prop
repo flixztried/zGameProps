@@ -1,6 +1,6 @@
 id=zgameprops
 name=zGameProps
-version=2.0.0-hotfix
-versionCode=14
+version=2.0.1
+versionCode=15
 author=flixztried
 description=[installing] Pure Java per-app Build spoof.
