@@ -1,6 +1,5 @@
 #include <sys/socket.h>
 #include <sys/un.h>
-#include <sys/system_properties.h>
 #include <unistd.h>
 #include <cstdint>
 #include <cstddef>
@@ -11,8 +10,6 @@
 
 using zygisk::Api;
 using zygisk::AppSpecializeArgs;
-
-extern "C" int __system_property_area_init(void) __attribute__((weak));
 
 static constexpr const char* ABSTRACT_NAME = "zgameprops_ipc";
 static constexpr const char* SOCK_PATH = "/data/adb/zgameprops_daemon.sock";
@@ -103,9 +100,6 @@ public:
 
         if (is_target_package(pkg)) {
             sync_mount_with_daemon(getpid(), pkg);
-            if (__system_property_area_init) {
-                __system_property_area_init();
-            }
         }
 
         api->setOption(zygisk::Option::DLCLOSE_MODULE_LIBRARY);
