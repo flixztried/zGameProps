@@ -1,0 +1,26 @@
+# Migrated from config.conf [profile.F5]
+ro.product.brand=POCO
+ro.product.device=marble
+ro.product.name=marble
+ro.product.manufacturer=Xiaomi
+ro.product.model=23049PCD8G
+ro.product.system.brand=POCO
+ro.product.system.device=marble
+ro.product.system.name=marble
+ro.product.system.manufacturer=Xiaomi
+ro.product.system.model=23049PCD8G
+ro.product.vendor.brand=POCO
+ro.product.vendor.device=marble
+ro.product.vendor.name=marble
+ro.product.vendor.manufacturer=Xiaomi
+ro.product.vendor.model=23049PCD8G
+ro.product.odm.brand=POCO
+ro.product.odm.device=marble
+ro.product.odm.name=marble
+ro.product.odm.manufacturer=Xiaomi
+ro.product.odm.model=23049PCD8G
+ro.product.product.brand=POCO
+ro.product.product.device=marble
+ro.product.product.name=marble
+ro.product.product.manufacturer=Xiaomi
+ro.product.product.model=23049PCD8G

@@ -1,0 +1,26 @@
+# Migrated from config.conf [profile.S24U]
+ro.product.brand=samsung
+ro.product.device=e3q
+ro.product.name=e3q
+ro.product.manufacturer=samsung
+ro.product.model=SM-S928B
+ro.product.system.brand=samsung
+ro.product.system.device=e3q
+ro.product.system.name=e3q
+ro.product.system.manufacturer=samsung
+ro.product.system.model=SM-S928B
+ro.product.vendor.brand=samsung
+ro.product.vendor.device=e3q
+ro.product.vendor.name=e3q
+ro.product.vendor.manufacturer=samsung
+ro.product.vendor.model=SM-S928B
+ro.product.odm.brand=samsung
+ro.product.odm.device=e3q
+ro.product.odm.name=e3q
+ro.product.odm.manufacturer=samsung
+ro.product.odm.model=SM-S928B
+ro.product.product.brand=samsung
+ro.product.product.device=e3q
+ro.product.product.name=e3q
+ro.product.product.manufacturer=samsung
+ro.product.product.model=SM-S928B

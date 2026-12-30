@@ -1,0 +1,26 @@
+# Migrated from config.conf [profile.OP15]
+ro.product.brand=OnePlus
+ro.product.device=OP611FL1
+ro.product.name=OP611FL1
+ro.product.manufacturer=OnePlus
+ro.product.model=CPH2747
+ro.product.system.brand=OnePlus
+ro.product.system.device=OP611FL1
+ro.product.system.name=OP611FL1
+ro.product.system.manufacturer=OnePlus
+ro.product.system.model=CPH2747
+ro.product.vendor.brand=OnePlus
+ro.product.vendor.device=OP611FL1
+ro.product.vendor.name=OP611FL1
+ro.product.vendor.manufacturer=OnePlus
+ro.product.vendor.model=CPH2747
+ro.product.odm.brand=OnePlus
+ro.product.odm.device=OP611FL1
+ro.product.odm.name=OP611FL1
+ro.product.odm.manufacturer=OnePlus
+ro.product.odm.model=CPH2747
+ro.product.product.brand=OnePlus
+ro.product.product.device=OP611FL1
+ro.product.product.name=OP611FL1
+ro.product.product.manufacturer=OnePlus
+ro.product.product.model=CPH2747

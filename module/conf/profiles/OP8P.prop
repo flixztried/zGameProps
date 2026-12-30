@@ -1,0 +1,26 @@
+# Migrated from config.conf [profile.OP8P]
+ro.product.brand=OnePlus
+ro.product.device=OnePlus8Pro
+ro.product.name=OnePlus8Pro
+ro.product.manufacturer=OnePlus
+ro.product.model=IN2020
+ro.product.system.brand=OnePlus
+ro.product.system.device=OnePlus8Pro
+ro.product.system.name=OnePlus8Pro
+ro.product.system.manufacturer=OnePlus
+ro.product.system.model=IN2020
+ro.product.vendor.brand=OnePlus
+ro.product.vendor.device=OnePlus8Pro
+ro.product.vendor.name=OnePlus8Pro
+ro.product.vendor.manufacturer=OnePlus
+ro.product.vendor.model=IN2020
+ro.product.odm.brand=OnePlus
+ro.product.odm.device=OnePlus8Pro
+ro.product.odm.name=OnePlus8Pro
+ro.product.odm.manufacturer=OnePlus
+ro.product.odm.model=IN2020
+ro.product.product.brand=OnePlus
+ro.product.product.device=OnePlus8Pro
+ro.product.product.name=OnePlus8Pro
+ro.product.product.manufacturer=OnePlus
+ro.product.product.model=IN2020

@@ -1,41 +1,51 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "$0")" && pwd)"
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE}")" && pwd)"
+JNI_DIR="$ROOT_DIR/jni"
+MOD_DIR="$ROOT_DIR/module"
+OUT_DIR="$ROOT_DIR/dist"
 
-[ -n "${ANDROID_NDK_HOME:-}" ] || { echo "ANDROID_NDK_HOME not set"; exit 1; }
-[ -x "$ANDROID_NDK_HOME/ndk-build" ] || { echo "ndk-build not found"; exit 1; }
+if [ -z "${ANDROID_NDK_HOME:-}" ]; then
+    for candidate in "$HOME/Android/Sdk/ndk"/* /opt/android-ndk* /usr/lib/android-ndk*; do
+        if [ -d "$candidate" ]; then
+            ANDROID_NDK_HOME="$candidate"
+        fi
+    done
+fi
 
-[ -f "$ROOT/jni/zygisk.hpp" ] || curl -fsSL \
-    "https://raw.githubusercontent.com/topjohnwu/zygisk-module-sample/master/module/jni/zygisk.hpp" \
-    -o "$ROOT/jni/zygisk.hpp"
+if [ -z "${ANDROID_NDK_HOME:-}" ] || [ ! -d "$ANDROID_NDK_HOME" ]; then
+    echo "ERROR: Set ANDROID_NDK_HOME to your NDK r26+ installation path."
+    exit 1
+fi
 
-"$ANDROID_NDK_HOME/ndk-build" \
-    NDK_PROJECT_PATH="$ROOT" \
-    APP_BUILD_SCRIPT="$ROOT/jni/Android.mk" \
-    NDK_APPLICATION_MK="$ROOT/jni/Application.mk" \
-    NDK_OUT="$ROOT/build/obj" \
-    NDK_LIBS_OUT="$ROOT/build/libs" \
-    -j"$(nproc)"
+HOST_TAG="$(uname -s | tr '[:upper:]' '[:lower:]')-$(uname -m)"
+TOOLCHAIN="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/$HOST_TAG/bin"
+[ ! -d "$TOOLCHAIN" ] && TOOLCHAIN="$(find "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt" -maxdepth 2 -name bin | head -n1)"
 
-DIST="$ROOT/dist"
-STAGE="$DIST/stage"
-OUT="$DIST/zGameProps.zip"
+CXX64="$TOOLCHAIN/aarch64-linux-android29-clang++"
+CXX32="$TOOLCHAIN/armv7a-linux-androideabi29-clang++"
 
-rm -rf "$DIST"
-mkdir -p "$STAGE/zygisk"
+rm -rf "$OUT_DIR" "$MOD_DIR/zygisk" "$MOD_DIR/bin"
+mkdir -p "$OUT_DIR" "$MOD_DIR/zygisk" "$MOD_DIR/bin"
 
-cp "$ROOT/module/module.prop"  "$STAGE/"
-cp "$ROOT/module/customize.sh" "$STAGE/"
-cp "$ROOT/module/config.conf"  "$STAGE/"
+echo "[1/3] Building Zygisk hook..."
+"$CXX64" -std=c++20 -O2 -fPIC -shared -fvisibility=hidden -s \
+    -I"$JNI_DIR" "$JNI_DIR/hook.cpp" -o "$MOD_DIR/zygisk/arm64-v8a.so"
 
-for abi in arm64-v8a armeabi-v7a x86 x86_64; do
-    src="$ROOT/build/libs/$abi/libzygisk.so"
-    [ -f "$src" ] && cp "$src" "$STAGE/zygisk/$abi.so"
-done
+if [ -x "$CXX32" ]; then
+    "$CXX32" -std=c++20 -O2 -fPIC -shared -fvisibility=hidden -s \
+        -I"$JNI_DIR" "$JNI_DIR/hook.cpp" -o "$MOD_DIR/zygisk/armeabi-v7a.so"
+fi
 
-chmod +x "$STAGE/customize.sh"
-( cd "$STAGE" && zip -qr "$OUT" . )
-rm -rf "$STAGE"
+echo "[2/3] Building daemon & prop_patcher..."
+"$CXX64" -std=c++20 -O2 -fPIE -pie -s \
+    "$JNI_DIR/daemon.cpp" -o "$MOD_DIR/bin/daemon"
 
-echo "$OUT"
+"$CXX64" -std=c++20 -O2 -fPIE -pie -s \
+    "$JNI_DIR/prop_patcher.cpp" -o "$MOD_DIR/bin/prop_patcher"
+
+echo "[3/3] Packaging zip..."
+cd "$MOD_DIR"
+zip -r9 "$OUT_DIR/zGameProps.zip" ./*
+echo "DONE: $OUT_DIR/zGameProps.zip"

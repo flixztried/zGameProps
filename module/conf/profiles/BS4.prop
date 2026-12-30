@@ -1,0 +1,26 @@
+# Migrated from config.conf [profile.BS4]
+ro.product.brand=blackshark
+ro.product.device=penrose
+ro.product.name=penrose
+ro.product.manufacturer=blackshark
+ro.product.model=SHARK PRS-A0
+ro.product.system.brand=blackshark
+ro.product.system.device=penrose
+ro.product.system.name=penrose
+ro.product.system.manufacturer=blackshark
+ro.product.system.model=SHARK PRS-A0
+ro.product.vendor.brand=blackshark
+ro.product.vendor.device=penrose
+ro.product.vendor.name=penrose
+ro.product.vendor.manufacturer=blackshark
+ro.product.vendor.model=SHARK PRS-A0
+ro.product.odm.brand=blackshark
+ro.product.odm.device=penrose
+ro.product.odm.name=penrose
+ro.product.odm.manufacturer=blackshark
+ro.product.odm.model=SHARK PRS-A0
+ro.product.product.brand=blackshark
+ro.product.product.device=penrose
+ro.product.product.name=penrose
+ro.product.product.manufacturer=blackshark
+ro.product.product.model=SHARK PRS-A0

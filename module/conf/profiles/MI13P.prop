@@ -1,0 +1,26 @@
+# Migrated from config.conf [profile.MI13P]
+ro.product.brand=Xiaomi
+ro.product.device=nuwa
+ro.product.name=nuwa
+ro.product.manufacturer=Xiaomi
+ro.product.model=2210132C
+ro.product.system.brand=Xiaomi
+ro.product.system.device=nuwa
+ro.product.system.name=nuwa
+ro.product.system.manufacturer=Xiaomi
+ro.product.system.model=2210132C
+ro.product.vendor.brand=Xiaomi
+ro.product.vendor.device=nuwa
+ro.product.vendor.name=nuwa
+ro.product.vendor.manufacturer=Xiaomi
+ro.product.vendor.model=2210132C
+ro.product.odm.brand=Xiaomi
+ro.product.odm.device=nuwa
+ro.product.odm.name=nuwa
+ro.product.odm.manufacturer=Xiaomi
+ro.product.odm.model=2210132C
+ro.product.product.brand=Xiaomi
+ro.product.product.device=nuwa
+ro.product.product.name=nuwa
+ro.product.product.manufacturer=Xiaomi
+ro.product.product.model=2210132C

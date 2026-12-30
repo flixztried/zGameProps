@@ -1,30 +1,34 @@
-# zGameProps
+# zGameProps (v3.0.0 — Injectionless)
 
-Per-app Build field spoofing for Zygisk. 
-
-## v2.0.0-hotfix
-This is a hotfix release for v2.0.0. It removes the const-cast error in the memory scrubbing code, ensuring the module builds and unloads cleanly without native hooks.
+Injectionless per-app system property spoofer for Android (Magisk / KernelSU / APatch).
 
 ## Architecture
-The module operates exclusively at the Java layer. It modifies `Build.BRAND`, `Build.DEVICE`, `Build.MANUFACTURER`, and `Build.MODEL` via JNI before the app initializes, then immediately scrubs its memory and unloads.
+Unlike v2.x (which injected into app processes via Zygisk to mutate `android.os.Build` via JNI), v3.0.0 executes **zero foreign code inside the game process**:
 
-- **No Native Hooks**: There are no GOT/PLT hooks or syscall intercepts.
-- **No COW Engine**: There is no `mmap` over the property arena.
-- **No Mount Hiding**: There are no `unshare` or `umount2` calls.
-
-Because the game process is left 100% pristine of native tampering, it avoids anti-cheat memory scanners that flag modified memory maps or abnormal mount namespaces.
-
-## Requirements
-- Zygisk Next, ReZygisk, or NeoZygisk
-- Magisk, KernelSU, or APatch
-- **KernelSU + SUSFS** (or a resetprop script) to spoof the native properties (`ro.product.model`, etc.) globally, as this module only touches the Java layer.
+```text
+[Zygote / App Fork]
+       │ (postAppSpecialize: reads nice_name, sends PID + pkg over Unix socket, unloads immediately)
+       ▼
+[/data/adb/zgameprops_daemon.sock]
+       │
+       ▼
+[Root Daemon (/data/adb/zgameprops-daemon/bin/daemon)]
+       │ (forks child → nsenter -t <pid> -m -- mount --bind overlay_by_profile/<profile> /dev/__properties__)
+       ▼
+[Target Game Process] ──► Reads spoofed ro.product.* directly from its own /dev/__properties__ mount namespace
+```
 
 ## Configuration
-Profiles are in `/data/adb/modules/zgameprops/config.conf`. 
+- **Targets**: `/data/adb/zgameprops-daemon/conf/targets` (`<package_name>:<profile_name>`)
+- **Profiles**: `/data/adb/zgameprops-daemon/conf/profiles/<profile>.prop` (`key=value`)
 
-## Credits
-- UN1CA - original GamesPropsUtils concept and profiles
-- topjohnwu - zygisk.hpp
+After editing configs, rebuild the binary property overlays without rebooting:
+```sh
+su -c sh /data/adb/modules/zgameprops/scripts/build_overlay.sh
+```
 
-## License
-GPL-3.0
+## Supported Android Versions & Limitations
+- **Supported**: Android 7.0 – 16 (`prop_area` magic `0x50494e41`, version `0xfc6ed0ab`).
+- **Caveats**:
+  - Do **not** spoof `ro.debuggable`, `ro.secure`, or `ro.boot.verifiedbootstate`.
+  - Uses per-PID mount namespace bind-mounting (`mountinfo` shows `/dev/__properties__` bind).

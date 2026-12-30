@@ -1,0 +1,26 @@
+# Migrated from config.conf [profile.OP9P]
+ro.product.brand=OnePlus
+ro.product.device=OnePlus9Pro
+ro.product.name=OnePlus9Pro
+ro.product.manufacturer=OnePlus
+ro.product.model=LE2123
+ro.product.system.brand=OnePlus
+ro.product.system.device=OnePlus9Pro
+ro.product.system.name=OnePlus9Pro
+ro.product.system.manufacturer=OnePlus
+ro.product.system.model=LE2123
+ro.product.vendor.brand=OnePlus
+ro.product.vendor.device=OnePlus9Pro
+ro.product.vendor.name=OnePlus9Pro
+ro.product.vendor.manufacturer=OnePlus
+ro.product.vendor.model=LE2123
+ro.product.odm.brand=OnePlus
+ro.product.odm.device=OnePlus9Pro
+ro.product.odm.name=OnePlus9Pro
+ro.product.odm.manufacturer=OnePlus
+ro.product.odm.model=LE2123
+ro.product.product.brand=OnePlus
+ro.product.product.device=OnePlus9Pro
+ro.product.product.name=OnePlus9Pro
+ro.product.product.manufacturer=OnePlus
+ro.product.product.model=LE2123

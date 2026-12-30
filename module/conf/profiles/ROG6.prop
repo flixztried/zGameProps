@@ -1,0 +1,26 @@
+# Migrated from config.conf [profile.ROG6]
+ro.product.brand=asus
+ro.product.device=AI2201
+ro.product.name=AI2201
+ro.product.manufacturer=asus
+ro.product.model=ASUS_AI2201
+ro.product.system.brand=asus
+ro.product.system.device=AI2201
+ro.product.system.name=AI2201
+ro.product.system.manufacturer=asus
+ro.product.system.model=ASUS_AI2201
+ro.product.vendor.brand=asus
+ro.product.vendor.device=AI2201
+ro.product.vendor.name=AI2201
+ro.product.vendor.manufacturer=asus
+ro.product.vendor.model=ASUS_AI2201
+ro.product.odm.brand=asus
+ro.product.odm.device=AI2201
+ro.product.odm.name=AI2201
+ro.product.odm.manufacturer=asus
+ro.product.odm.model=ASUS_AI2201
+ro.product.product.brand=asus
+ro.product.product.device=AI2201
+ro.product.product.name=AI2201
+ro.product.product.manufacturer=asus
+ro.product.product.model=ASUS_AI2201

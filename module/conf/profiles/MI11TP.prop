@@ -1,0 +1,26 @@
+# Migrated from config.conf [profile.MI11TP]
+ro.product.brand=Xiaomi
+ro.product.device=vili
+ro.product.name=vili
+ro.product.manufacturer=Xiaomi
+ro.product.model=2107113SI
+ro.product.system.brand=Xiaomi
+ro.product.system.device=vili
+ro.product.system.name=vili
+ro.product.system.manufacturer=Xiaomi
+ro.product.system.model=2107113SI
+ro.product.vendor.brand=Xiaomi
+ro.product.vendor.device=vili
+ro.product.vendor.name=vili
+ro.product.vendor.manufacturer=Xiaomi
+ro.product.vendor.model=2107113SI
+ro.product.odm.brand=Xiaomi
+ro.product.odm.device=vili
+ro.product.odm.name=vili
+ro.product.odm.manufacturer=Xiaomi
+ro.product.odm.model=2107113SI
+ro.product.product.brand=Xiaomi
+ro.product.product.device=vili
+ro.product.product.name=vili
+ro.product.product.manufacturer=Xiaomi
+ro.product.product.model=2107113SI
