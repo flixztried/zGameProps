@@ -19,4 +19,4 @@ done
 sh "$MODDIR/scripts/build_overlay.sh"
 
 pkill -f "/data/adb/zgameprops-daemon/bin/daemon" 2>/dev/null || true
-nohup "$BASE/bin/daemon" >> "$BASE/logs/service.log" 2>&1 &
+nohup "$BASE/bin/daemon" </dev/null >>"$BASE/logs/service.log" 2>&1 &
