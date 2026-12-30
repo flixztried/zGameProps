@@ -49,6 +49,28 @@ static std::unordered_map<std::string, std::string> load_profile(const char* pat
     return kv;
 }
 
+static bool is_valid_prop_info(const PropInfo* pi, size_t max_name_len) {
+    if ((pi->serial & kLongFlag) == 0) {
+        uint32_t vlen = (pi->serial >> 24) & 0xffu;
+        if (vlen > 91) return false;
+        if (pi->value[vlen] != '\0') return false;
+    }
+
+    size_t nlen = strnlen(pi->name, std::min<size_t>(max_name_len, 128));
+    if (nlen < 3 || nlen >= 128 || pi->name[nlen] != '\0') return false;
+
+    bool has_dot = false;
+    for (size_t i = 0; i < nlen; ++i) {
+        unsigned char c = static_cast<unsigned char>(pi->name[i]);
+        if (c == '.') has_dot = true;
+        if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+              (c >= '0' && c <= '9') || c == '.' || c == '_' || c == '-')) {
+            return false;
+        }
+    }
+    return has_dot;
+}
+
 int main(int argc, char** argv) {
     if (argc < 3) return 1;
 
@@ -79,25 +101,12 @@ int main(int argc, char** argv) {
     size_t limit = std::min<size_t>(buf.size(), PROP_AREA_HEADER_SIZE + hdr->bytes_used);
     bool modified = false;
 
-    // Every PropInfo in prop_area is 4-byte aligned, with NUL-terminated name at offset +96
     for (size_t off = PROP_AREA_HEADER_SIZE; off + sizeof(PropInfo) + 4 <= limit; off += 4) {
         auto* pi = reinterpret_cast<PropInfo*>(buf.data() + off);
-        const char* name_ptr = pi->name;
-        size_t max_len = limit - (off + sizeof(PropInfo));
-        size_t nlen = strnlen(name_ptr, std::min<size_t>(max_len, 128));
-        if (nlen < 3 || nlen >= 128 || name_ptr[nlen] != '\0') continue;
+        size_t max_name = limit - (off + sizeof(PropInfo));
+        if (!is_valid_prop_info(pi, max_name)) continue;
 
-        // Validate printable ASCII property key containing at least one dot
-        bool has_dot = false;
-        bool valid_key = true;
-        for (size_t i = 0; i < nlen; ++i) {
-            unsigned char c = static_cast<unsigned char>(name_ptr[i]);
-            if (c == '.') has_dot = true;
-            if (c < 0x2d || c > 0x7a) { valid_key = false; break; }
-        }
-        if (!has_dot || !valid_key) continue;
-
-        std::string key(name_ptr, nlen);
+        std::string key(pi->name);
         auto it = overrides.find(key);
         if (it == overrides.end()) continue;
 
@@ -109,6 +118,9 @@ int main(int argc, char** argv) {
             pi->serial = (static_cast<uint32_t>(new_val.size()) << 24) | (seq & 0x00ffffffu);
             modified = true;
             printf("PATCHED %s: %s=%s\n", prop_file, key.c_str(), new_val.c_str());
+        } else {
+            fprintf(stderr, "SKIP [long/oversize] %s: %s (len=%zu)\n",
+                    prop_file, key.c_str(), new_val.size());
         }
     }
 

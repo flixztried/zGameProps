@@ -127,14 +127,14 @@ static bool mount_overlay_for_pid(pid_t pid, const std::string& pkg, const std::
     }
 
     if (child == 0) {
-        if (setns(mnt_fd, CLONE_NEWNS) != 0) _exit(10);
+        if (setns(mnt_fd, CLONE_NEWNS) != 0) { log_msg("ERROR: setns failed: %s", strerror(errno)); _exit(10); }
         close(mnt_fd);
 
         mount(nullptr, "/", nullptr, MS_SLAVE | MS_REC, nullptr);
         mount(nullptr, "/dev", nullptr, MS_SLAVE | MS_REC, nullptr);
 
         if (mount(overlay_dir.c_str(), "/dev/__properties__", nullptr, MS_BIND | MS_REC, nullptr) != 0) {
-            _exit(11);
+            { log_msg("ERROR: mount bind failed: %s", strerror(errno)); _exit(11); }
         }
         mount(nullptr, "/dev/__properties__", nullptr, MS_BIND | MS_REMOUNT | MS_RDONLY | MS_REC, nullptr);
         _exit(0);
