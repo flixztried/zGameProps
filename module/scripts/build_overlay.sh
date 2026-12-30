@@ -18,13 +18,15 @@ for prof_file in "$PROFILES_DIR"/*.prop; do
   mkdir -p "$dest"
   chcon --reference="$SRC" "$dest" 2>/dev/null || true
   ln -sf "$SRC"/* "$dest/"
-  for arena in u:object_r:build_prop:s0 u:object_r:build_odm_prop:s0 u:object_r:build_bootimage_prop:s0 u:object_r:build_config_prop:s0 u:object_r:default_prop:s0 u:object_r:exported_default_prop:s0 u:object_r:system_prop:s0 u:object_r:vendor_default_prop:s0 u:object_r:soc_prop:s0; do
+  for arena in u:object_r:build_prop:s0 u:object_r:build_odm_prop:s0 u:object_r:build_vendor_prop:s0; do
     orig="$SRC/$arena"
     [ -f "$orig" ] || continue
     pfile="$dest/$arena"
     rm -f "$pfile"
     cp -a "$orig" "$pfile"
+    chmod 0644 "$pfile"
     "$PATCHER" "$pfile" "$prof_file" >> "$LOG" 2>&1 || true
+    chmod 0444 "$pfile"
     chcon --reference="$orig" "$pfile" 2>/dev/null || true
   done
   echo "[$(date)] Built $prof_name" >> "$LOG"
