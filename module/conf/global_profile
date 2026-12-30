@@ -1,0 +1,3 @@
+# Optional: set a profile name (e.g. S24U) to apply pre-Zygote via built-in resetprop
+# Leave commented out for pure per-app namespace overlay mode only.
+# S24U
