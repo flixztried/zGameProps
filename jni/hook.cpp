@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <cstring>
 #include <string>
+#include <unordered_map>
 #include <fstream>
 #include "zygisk.hpp"
 
@@ -14,28 +15,54 @@ using zygisk::AppSpecializeArgs;
 static constexpr const char* ABSTRACT_NAME = "zgameprops_ipc";
 static constexpr const char* SOCK_PATH = "/data/adb/zgameprops_daemon.sock";
 static constexpr const char* CONF_TARGETS = "/data/adb/zgameprops-daemon/conf/targets";
+static constexpr const char* PROFILES_DIR = "/data/adb/zgameprops-daemon/conf/profiles";
 
-static bool is_target_package(const std::string& pkg) {
+static std::string trim(const std::string& s) {
+    size_t a = s.find_first_not_of(" \t\r\n");
+    if (a == std::string::npos) return "";
+    size_t b = s.find_last_not_of(" \t\r\n");
+    return s.substr(a, b - a + 1);
+}
+
+static std::string lookup_profile(const std::string& pkg) {
     std::ifstream in(CONF_TARGETS);
     if (in.is_open()) {
         std::string line;
         while (std::getline(in, line)) {
-            size_t start = line.find_first_not_of(" \t\r\n");
-            if (start == std::string::npos || line[start] == '#') continue;
-            size_t end = line.find_last_not_of(" \t\r\n");
-            std::string entry = line.substr(start, end - start + 1);
-            size_t colon = entry.find(':');
-            if (colon != std::string::npos) entry = entry.substr(0, colon);
-            if (entry == pkg) return true;
+            line = trim(line);
+            if (line.empty() || line[0] == '#') continue;
+            size_t colon = line.find(':');
+            std::string entry = (colon != std::string::npos) ? trim(line.substr(0, colon)) : line;
+            if (entry == pkg) {
+                if (colon != std::string::npos) {
+                    std::string prof = trim(line.substr(colon + 1));
+                    return prof.empty() ? "default" : prof;
+                }
+                return "default";
+            }
         }
-        return false;
+        return "";
     }
 
-    return pkg == "com.activision.callofduty.shooter" ||
-           pkg == "com.garena.game.codm" ||
-           pkg == "com.tencent.ig" ||
-           pkg == "com.pubg.imobile" ||
-           pkg == "com.pubg.krmobile";
+    if (pkg == "com.activision.callofduty.shooter" || pkg == "com.garena.game.codm") return "S24U";
+    if (pkg == "com.tencent.ig" || pkg == "com.pubg.imobile" || pkg == "com.pubg.krmobile") return "S24U";
+    return "";
+}
+
+static std::unordered_map<std::string, std::string> load_profile_kv(const std::string& profile) {
+    std::unordered_map<std::string, std::string> kv;
+    std::ifstream in(std::string(PROFILES_DIR) + "/" + profile + ".prop");
+    std::string line;
+    while (std::getline(in, line)) {
+        line = trim(line);
+        if (line.empty() || line[0] == '#') continue;
+        size_t eq = line.find('=');
+        if (eq == std::string::npos) continue;
+        std::string k = trim(line.substr(0, eq));
+        std::string v = trim(line.substr(eq + 1));
+        if (!k.empty()) kv[k] = v;
+    }
+    return kv;
 }
 
 static bool connect_daemon(int fd) {
@@ -45,9 +72,7 @@ static bool connect_daemon(int fd) {
     size_t len = strlen(ABSTRACT_NAME);
     memcpy(abs_addr.sun_path + 1, ABSTRACT_NAME, len);
     socklen_t abs_len = static_cast<socklen_t>(offsetof(struct sockaddr_un, sun_path) + 1 + len);
-    if (connect(fd, reinterpret_cast<struct sockaddr*>(&abs_addr), abs_len) == 0) {
-        return true;
-    }
+    if (connect(fd, reinterpret_cast<struct sockaddr*>(&abs_addr), abs_len) == 0) return true;
 
     struct sockaddr_un fs_addr{};
     fs_addr.sun_family = AF_UNIX;
@@ -71,6 +96,42 @@ static void sync_mount_with_daemon(pid_t pid, const std::string& pkg) {
         recv(fd, &ack, 1, 0);
     }
     close(fd);
+}
+
+static void set_build_field(JNIEnv* env, jclass cls, const char* field, const std::string& val) {
+    if (val.empty()) return;
+    jfieldID fid = env->GetStaticFieldID(cls, field, "Ljava/lang/String;");
+    if (!fid || env->ExceptionCheck()) {
+        env->ExceptionClear();
+        return;
+    }
+    jstring jval = env->NewStringUTF(val.c_str());
+    if (jval) {
+        env->SetStaticObjectField(cls, fid, jval);
+        env->DeleteLocalRef(jval);
+    }
+}
+
+static void apply_java_build_props(JNIEnv* env, const std::string& profile) {
+    auto kv = load_profile_kv(profile);
+    if (kv.empty()) return;
+
+    jclass build_cls = env->FindClass("android/os/Build");
+    if (!build_cls || env->ExceptionCheck()) {
+        env->ExceptionClear();
+        return;
+    }
+
+    set_build_field(env, build_cls, "BRAND", kv["ro.product.brand"]);
+    set_build_field(env, build_cls, "DEVICE", kv["ro.product.device"]);
+    set_build_field(env, build_cls, "MANUFACTURER", kv["ro.product.manufacturer"]);
+    set_build_field(env, build_cls, "MODEL", kv["ro.product.model"]);
+    set_build_field(env, build_cls, "PRODUCT", kv["ro.product.name"]);
+    set_build_field(env, build_cls, "FINGERPRINT", kv["ro.build.fingerprint"]);
+    set_build_field(env, build_cls, "HARDWARE", kv["ro.hardware"]);
+    set_build_field(env, build_cls, "BOARD", kv["ro.board.platform"]);
+
+    env->DeleteLocalRef(build_cls);
 }
 
 class ZGamePropsModule : public zygisk::ModuleBase {
@@ -98,8 +159,10 @@ public:
         size_t colon = proc_name.find(':');
         std::string pkg = (colon != std::string::npos) ? proc_name.substr(0, colon) : proc_name;
 
-        if (is_target_package(pkg)) {
+        std::string profile = lookup_profile(pkg);
+        if (!profile.empty()) {
             sync_mount_with_daemon(getpid(), pkg);
+            apply_java_build_props(env, profile);
         }
 
         api->setOption(zygisk::Option::DLCLOSE_MODULE_LIBRARY);
