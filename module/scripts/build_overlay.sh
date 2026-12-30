@@ -24,13 +24,9 @@ for prof_file in "$PROFILES_DIR"/*.prop; do
     cp -a "$SRC/." "$dest/"
     chcon --reference="$SRC" "$dest" 2>/dev/null || chcon u:object_r:properties_device:s0 "$dest" 2>/dev/null || true
 
-    # Patch build/default/vendor/odm/product property arenas directly
-    for pfile in "$dest"/u:object_r:*build* "$dest"/u:object_r:*default* "$dest"/u:object_r:*vendor* "$dest"/u:object_r:*odm* "$dest"/u:object_r:*product*; do
-        [ -f "$pfile" ] || continue
-        "$PATCHER" "$pfile" "$prof_file" >> "$LOG" 2>&1 || true
-        rel="${pfile#$dest}"
-        [ -e "$SRC$rel" ] && chcon --reference="$SRC$rel" "$pfile" 2>/dev/null || true
-    done
+    # Patch every prop_area file recursively across subdirectories (system, product, vendor, etc.)
+    find "$dest" -type f ! -name "property_info" ! -name "properties_serial" \
+        -exec "$PATCHER" {} "$prof_file" \; >> "$LOG" 2>&1 || true
 
     echo "[$(date '+%Y-%m-%d %H:%M:%S')] Built profile '$prof_name' -> $dest" >> "$LOG"
 done
