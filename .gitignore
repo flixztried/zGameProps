@@ -5,3 +5,8 @@ jni/zygisk.hpp
 .vscode/
 .idea/
 *.py
+
+module/bin/
+module/zygisk/
+dist/
+out/
