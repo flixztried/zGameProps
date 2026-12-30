@@ -1,0 +1,8 @@
+allow untrusted_app su unix_stream_socket connectto
+allow untrusted_app_27 su unix_stream_socket connectto
+allow untrusted_app_29 su unix_stream_socket connectto
+allow untrusted_app_30 su unix_stream_socket connectto
+allow untrusted_app_32 su unix_stream_socket connectto
+allow untrusted_app properties_device dir { read open getattr search }
+allow untrusted_app properties_device file { read open getattr map }
+allow untrusted_app build_prop file { read open getattr map }

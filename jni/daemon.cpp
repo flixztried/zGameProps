@@ -1,10 +1,20 @@
+#ifndef _GNU_SOURCE
+#define _GNU_SOURCE
+#endif
+
 #include <sys/socket.h>
 #include <sys/un.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
+#include <sys/mount.h>
+#include <sys/select.h>
+#include <sched.h>
+#include <fcntl.h>
 #include <unistd.h>
 #include <signal.h>
 #include <cstdarg>
+#include <cstddef>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -12,9 +22,10 @@
 #include <ctime>
 #include <string>
 #include <unordered_map>
-#include <vector>
 #include <fstream>
+#include <algorithm>
 
+static constexpr const char* ABSTRACT_NAME = "zgameprops_ipc";
 static constexpr const char* SOCK_PATH = "/data/adb/zgameprops_daemon.sock";
 static constexpr const char* BASE_DIR = "/data/adb/zgameprops-daemon";
 static constexpr const char* CONF_TARGETS = "/data/adb/zgameprops-daemon/conf/targets";
@@ -62,7 +73,6 @@ static std::unordered_map<std::string, std::string> load_targets() {
     std::unordered_map<std::string, std::string> map;
     std::ifstream in(CONF_TARGETS);
     if (!in.is_open()) {
-        log_msg("WARN: cannot open %s, using fallback defaults", CONF_TARGETS);
         map["com.activision.callofduty.shooter"] = "OP15";
         map["com.garena.game.codm"] = "OP15";
         map["com.tencent.ig"] = "S24U";
@@ -91,48 +101,123 @@ static bool dir_exists(const std::string& p) {
     return stat(p.c_str(), &st) == 0 && S_ISDIR(st.st_mode);
 }
 
-static bool pid_alive(pid_t pid) {
-    char path[64];
-    snprintf(path, sizeof(path), "/proc/%d", pid);
-    struct stat st{};
-    return stat(path, &st) == 0;
-}
-
-static void mount_overlay_for_pid(pid_t pid, const std::string& pkg, const std::string& profile) {
+static bool mount_overlay_for_pid(pid_t pid, const std::string& pkg, const std::string& profile) {
     std::string overlay_dir = std::string(OVERLAY_BASE) + "/" + profile;
     if (!dir_exists(overlay_dir)) {
         overlay_dir = std::string(OVERLAY_BASE) + "/default";
         if (!dir_exists(overlay_dir)) {
-            log_msg("ERROR: overlay missing for profile '%s' and 'default' (pkg=%s pid=%d)",
-                    profile.c_str(), pkg.c_str(), pid);
-            return;
+            log_msg("ERROR: overlay missing for profile '%s' (pkg=%s pid=%d)", profile.c_str(), pkg.c_str(), pid);
+            return false;
         }
     }
 
-    char pid_str[32];
-    snprintf(pid_str, sizeof(pid_str), "%d", pid);
+    char ns_path[64];
+    snprintf(ns_path, sizeof(ns_path), "/proc/%d/ns/mnt", pid);
+    int mnt_fd = open(ns_path, O_RDONLY | O_CLOEXEC);
+    if (mnt_fd < 0) {
+        log_msg("ERROR: open(%s) failed: %s", ns_path, strerror(errno));
+        return false;
+    }
 
     pid_t child = fork();
     if (child < 0) {
+        close(mnt_fd);
         log_msg("ERROR: fork failed for pid=%d: %s", pid, strerror(errno));
-        return;
-    }
-    if (child == 0) {
-        execlp("nsenter", "nsenter", "-t", pid_str, "-m", "--",
-               "mount", "--bind", overlay_dir.c_str(), "/dev/__properties__", nullptr);
-        _exit(127);
+        return false;
     }
 
+    if (child == 0) {
+        if (setns(mnt_fd, CLONE_NEWNS) != 0) _exit(10);
+        close(mnt_fd);
+
+        mount(nullptr, "/", nullptr, MS_SLAVE | MS_REC, nullptr);
+        mount(nullptr, "/dev", nullptr, MS_SLAVE | MS_REC, nullptr);
+
+        if (mount(overlay_dir.c_str(), "/dev/__properties__", nullptr, MS_BIND | MS_REC, nullptr) != 0) {
+            _exit(11);
+        }
+        mount(nullptr, "/dev/__properties__", nullptr, MS_BIND | MS_REMOUNT | MS_RDONLY | MS_REC, nullptr);
+        _exit(0);
+    }
+
+    close(mnt_fd);
     int status = 0;
-    if (waitpid(child, &status, 0) > 0) {
-        if (WIFEXITED(status) && WEXITSTATUS(status) == 0) {
-            log_msg("OK: bound %s -> /dev/__properties__ for %s (pid=%d, profile=%s)",
-                    overlay_dir.c_str(), pkg.c_str(), pid, profile.c_str());
-        } else {
-            log_msg("ERROR: nsenter/mount exited %d for %s (pid=%d)",
-                    WIFEXITED(status) ? WEXITSTATUS(status) : -1, pkg.c_str(), pid);
+    if (waitpid(child, &status, 0) > 0 && WIFEXITED(status) && WEXITSTATUS(status) == 0) {
+        log_msg("OK: bound %s -> /dev/__properties__ for %s (pid=%d, profile=%s)",
+                overlay_dir.c_str(), pkg.c_str(), pid, profile.c_str());
+        return true;
+    }
+
+    log_msg("ERROR: mount worker exited %d for %s (pid=%d)",
+            WIFEXITED(status) ? WEXITSTATUS(status) : -1, pkg.c_str(), pid);
+    return false;
+}
+
+static int open_abstract_socket() {
+    int fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+    if (fd < 0) return -1;
+    struct sockaddr_un addr{};
+    addr.sun_family = AF_UNIX;
+    addr.sun_path[0] = '\0';
+    size_t len = strlen(ABSTRACT_NAME);
+    memcpy(addr.sun_path + 1, ABSTRACT_NAME, len);
+    socklen_t addrlen = static_cast<socklen_t>(offsetof(struct sockaddr_un, sun_path) + 1 + len);
+    if (bind(fd, reinterpret_cast<struct sockaddr*>(&addr), addrlen) < 0) {
+        close(fd);
+        return -1;
+    }
+    listen(fd, 16);
+    return fd;
+}
+
+static int open_fs_socket() {
+    unlink(SOCK_PATH);
+    int fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+    if (fd < 0) return -1;
+    struct sockaddr_un addr{};
+    addr.sun_family = AF_UNIX;
+    strncpy(addr.sun_path, SOCK_PATH, sizeof(addr.sun_path) - 1);
+    if (bind(fd, reinterpret_cast<struct sockaddr*>(&addr), sizeof(addr)) < 0) {
+        close(fd);
+        return -1;
+    }
+    chmod(SOCK_PATH, 0666);
+    listen(fd, 16);
+    return fd;
+}
+
+static void process_client(int srv) {
+    int cli = accept4(srv, nullptr, nullptr, SOCK_CLOEXEC);
+    if (cli < 0) return;
+
+    struct timeval rcv_tv{0, 50000};
+    setsockopt(cli, SOL_SOCKET, SO_RCVTIMEO, &rcv_tv, sizeof(rcv_tv));
+
+    uint32_t pid_le = 0;
+    if (recv(cli, &pid_le, sizeof(pid_le), MSG_WAITALL) == sizeof(pid_le)) {
+        char pkg_buf[256] = {0};
+        size_t pos = 0;
+        while (pos < sizeof(pkg_buf) - 1) {
+            char c = 0;
+            if (recv(cli, &c, 1, 0) <= 0 || c == '\0') break;
+            pkg_buf[pos++] = c;
+        }
+        pkg_buf[pos] = '\0';
+
+        pid_t target_pid = static_cast<pid_t>(pid_le);
+        std::string pkg(pkg_buf);
+        if (target_pid > 1 && !pkg.empty()) {
+            auto targets = load_targets();
+            auto it = targets.find(pkg);
+            if (it != targets.end()) {
+                mount_overlay_for_pid(target_pid, pkg, it->second);
+            }
         }
     }
+
+    uint8_t ack = 1;
+    send(cli, &ack, 1, MSG_NOSIGNAL);
+    close(cli);
 }
 
 int main() {
@@ -151,98 +236,42 @@ int main() {
     sigaction(SIGTERM, &sa_term, nullptr);
     sigaction(SIGINT, &sa_term, nullptr);
 
-    unlink(SOCK_PATH);
-    int srv = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
-    if (srv < 0) {
-        log_msg("FATAL: socket() failed: %s", strerror(errno));
+    int abs_srv = open_abstract_socket();
+    int fs_srv = open_fs_socket();
+    if (abs_srv < 0 && fs_srv < 0) {
+        log_msg("FATAL: failed to bind sockets: %s", strerror(errno));
         return 1;
     }
 
-    struct sockaddr_un addr{};
-    addr.sun_family = AF_UNIX;
-    strncpy(addr.sun_path, SOCK_PATH, sizeof(addr.sun_path) - 1);
-
-    if (bind(srv, reinterpret_cast<struct sockaddr*>(&addr), sizeof(addr)) < 0) {
-        log_msg("FATAL: bind(%s) failed: %s", SOCK_PATH, strerror(errno));
-        close(srv);
-        return 1;
-    }
-    chmod(SOCK_PATH, 0666);
-
-    if (listen(srv, 16) < 0) {
-        log_msg("FATAL: listen() failed: %s", strerror(errno));
-        close(srv);
-        return 1;
-    }
-
-    log_msg("daemon started (pid=%d), listening on %s", getpid(), SOCK_PATH);
-
-    std::vector<pid_t> active_pids;
+    log_msg("daemon started (pid=%d, abstract=%d, fs=%d)", getpid(), abs_srv >= 0, fs_srv >= 0);
 
     while (g_running) {
         fd_set rfds;
         FD_ZERO(&rfds);
-        FD_SET(srv, &rfds);
-        struct timeval tv{5, 0};
+        int max_fd = -1;
+        if (abs_srv >= 0) {
+            FD_SET(abs_srv, &rfds);
+            max_fd = std::max(max_fd, abs_srv);
+        }
+        if (fs_srv >= 0) {
+            FD_SET(fs_srv, &rfds);
+            max_fd = std::max(max_fd, fs_srv);
+        }
 
-        int ret = select(srv + 1, &rfds, nullptr, nullptr, &tv);
+        int ret = select(max_fd + 1, &rfds, nullptr, nullptr, nullptr);
         if (ret < 0) {
             if (errno == EINTR) continue;
-            log_msg("ERROR: select() failed: %s", strerror(errno));
             break;
         }
-
-        for (auto it = active_pids.begin(); it != active_pids.end();) {
-            if (!pid_alive(*it)) {
-                log_msg("INFO: target pid=%d exited", *it);
-                it = active_pids.erase(it);
-            } else {
-                ++it;
-            }
-        }
-
-        if (ret == 0 || !FD_ISSET(srv, &rfds)) continue;
-
-        int cli = accept4(srv, nullptr, nullptr, SOCK_CLOEXEC);
-        if (cli < 0) continue;
-
-        struct timeval rcv_tv{1, 0};
-        setsockopt(cli, SOL_SOCKET, SO_RCVTIMEO, &rcv_tv, sizeof(rcv_tv));
-
-        uint32_t pid_le = 0;
-        if (recv(cli, &pid_le, sizeof(pid_le), MSG_WAITALL) != sizeof(pid_le)) {
-            close(cli);
-            continue;
-        }
-
-        char pkg_buf[256] = {0};
-        size_t pos = 0;
-        while (pos < sizeof(pkg_buf) - 1) {
-            char c = 0;
-            ssize_t r = recv(cli, &c, 1, 0);
-            if (r <= 0 || c == '\0') break;
-            pkg_buf[pos++] = c;
-        }
-        pkg_buf[pos] = '\0';
-        close(cli);
-
-        pid_t target_pid = static_cast<pid_t>(pid_le);
-        std::string pkg(pkg_buf);
-        if (target_pid <= 1 || pkg.empty()) continue;
-
-        auto targets = load_targets();
-        auto it = targets.find(pkg);
-        if (it == targets.end()) {
-            log_msg("IGNORE: pkg=%s (pid=%d) not in targets", pkg.c_str(), target_pid);
-            continue;
-        }
-
-        mount_overlay_for_pid(target_pid, pkg, it->second);
-        active_pids.push_back(target_pid);
+        if (abs_srv >= 0 && FD_ISSET(abs_srv, &rfds)) process_client(abs_srv);
+        if (fs_srv >= 0 && FD_ISSET(fs_srv, &rfds)) process_client(fs_srv);
     }
 
-    close(srv);
-    unlink(SOCK_PATH);
+    if (abs_srv >= 0) close(abs_srv);
+    if (fs_srv >= 0) {
+        close(fs_srv);
+        unlink(SOCK_PATH);
+    }
     log_msg("daemon exiting cleanly");
     return 0;
 }

@@ -2,6 +2,7 @@
 #include <sys/un.h>
 #include <unistd.h>
 #include <cstdint>
+#include <cstddef>
 #include <cstring>
 #include <string>
 #include <fstream>
@@ -10,6 +11,7 @@
 using zygisk::Api;
 using zygisk::AppSpecializeArgs;
 
+static constexpr const char* ABSTRACT_NAME = "zgameprops_ipc";
 static constexpr const char* SOCK_PATH = "/data/adb/zgameprops_daemon.sock";
 static constexpr const char* CONF_TARGETS = "/data/adb/zgameprops-daemon/conf/targets";
 
@@ -36,18 +38,37 @@ static bool is_target_package(const std::string& pkg) {
            pkg == "com.pubg.krmobile";
 }
 
-static void notify_daemon(pid_t pid, const std::string& pkg) {
+static bool connect_daemon(int fd) {
+    struct sockaddr_un abs_addr{};
+    abs_addr.sun_family = AF_UNIX;
+    abs_addr.sun_path[0] = '\0';
+    size_t len = strlen(ABSTRACT_NAME);
+    memcpy(abs_addr.sun_path + 1, ABSTRACT_NAME, len);
+    socklen_t abs_len = static_cast<socklen_t>(offsetof(struct sockaddr_un, sun_path) + 1 + len);
+    if (connect(fd, reinterpret_cast<struct sockaddr*>(&abs_addr), abs_len) == 0) {
+        return true;
+    }
+
+    struct sockaddr_un fs_addr{};
+    fs_addr.sun_family = AF_UNIX;
+    strncpy(fs_addr.sun_path, SOCK_PATH, sizeof(fs_addr.sun_path) - 1);
+    return connect(fd, reinterpret_cast<struct sockaddr*>(&fs_addr), sizeof(fs_addr)) == 0;
+}
+
+static void sync_mount_with_daemon(pid_t pid, const std::string& pkg) {
     int fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
     if (fd < 0) return;
 
-    struct sockaddr_un addr{};
-    addr.sun_family = AF_UNIX;
-    strncpy(addr.sun_path, SOCK_PATH, sizeof(addr.sun_path) - 1);
+    struct timeval tv{0, 80000};
+    setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
+    setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
 
-    if (connect(fd, reinterpret_cast<struct sockaddr*>(&addr), sizeof(addr)) == 0) {
+    if (connect_daemon(fd)) {
         uint32_t pid_le = static_cast<uint32_t>(pid);
         send(fd, &pid_le, sizeof(pid_le), MSG_NOSIGNAL);
         send(fd, pkg.c_str(), pkg.size() + 1, MSG_NOSIGNAL);
+        uint8_t ack = 0;
+        recv(fd, &ack, 1, 0);
     }
     close(fd);
 }
@@ -78,7 +99,7 @@ public:
         std::string pkg = (colon != std::string::npos) ? proc_name.substr(0, colon) : proc_name;
 
         if (is_target_package(pkg)) {
-            notify_daemon(getpid(), pkg);
+            sync_mount_with_daemon(getpid(), pkg);
         }
 
         api->setOption(zygisk::Option::DLCLOSE_MODULE_LIBRARY);
