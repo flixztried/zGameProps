@@ -30,19 +30,19 @@ rm -rf "$OUT_DIR" "$MOD_DIR/zygisk" "$MOD_DIR/bin"
 mkdir -p "$OUT_DIR" "$MOD_DIR/zygisk" "$MOD_DIR/bin"
 
 echo "[1/3] Building Zygisk hook..."
-"$CXX64" -std=c++20 -O2 -fPIC -shared -fvisibility=hidden -s \
+"$CXX64" -std=c++20 -O2 -static-libstdc++ -fPIC -shared -fvisibility=hidden -s \
     -I"$JNI_DIR" "$JNI_DIR/hook.cpp" -o "$MOD_DIR/zygisk/arm64-v8a.so"
 
 if [ -x "$CXX32" ]; then
-    "$CXX32" -std=c++20 -O2 -fPIC -shared -fvisibility=hidden -s \
+    "$CXX32" -std=c++20 -O2 -static-libstdc++ -fPIC -shared -fvisibility=hidden -s \
         -I"$JNI_DIR" "$JNI_DIR/hook.cpp" -o "$MOD_DIR/zygisk/armeabi-v7a.so"
 fi
 
 echo "[2/3] Building daemon & prop_patcher..."
-"$CXX64" -std=c++20 -O2 -fPIE -pie -s \
+"$CXX64" -std=c++20 -O2 -static-libstdc++ -fPIE -pie -s \
     "$JNI_DIR/daemon.cpp" -o "$MOD_DIR/bin/daemon"
 
-"$CXX64" -std=c++20 -O2 -fPIE -pie -s \
+"$CXX64" -std=c++20 -O2 -static-libstdc++ -fPIE -pie -s \
     "$JNI_DIR/prop_patcher.cpp" -o "$MOD_DIR/bin/prop_patcher"
 
 echo "[3/3] Packaging zip..."
